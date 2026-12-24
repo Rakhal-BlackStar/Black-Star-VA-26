@@ -651,6 +651,70 @@ const ClientPortal: React.FC = () => {
                 </div>
               )}
             </div>
+            {/* TEMPORARY DIAGNOSTIC — remove after resolving owner profile lookup issue. */}
+            <div className="pt-3 mt-2 border-t border-[#ab7e31]/25 space-y-2">
+              <p className="text-[9px] font-black uppercase tracking-widest text-[#ab7e31]">
+                Document ID Query Check (Temporary)
+              </p>
+              <div className="flex justify-between gap-3">
+                <span className="text-gray-500 font-bold text-[10px]">
+                  query succeeded:
+                </span>
+                <span className="text-gray-200 font-mono">
+                  {diagnostic?.docIdQuerySucceeded === null ||
+                  diagnostic?.docIdQuerySucceeded === undefined
+                    ? 'N/A'
+                    : String(diagnostic.docIdQuerySucceeded)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-gray-500 font-bold text-[10px]">
+                  matching docs returned:
+                </span>
+                <span className="text-gray-200 font-mono">
+                  {diagnostic?.docIdQueryDocCount === null ||
+                  diagnostic?.docIdQueryDocCount === undefined
+                    ? 'N/A'
+                    : String(diagnostic.docIdQueryDocCount)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-gray-500 font-bold text-[10px]">
+                  matching doc found:
+                </span>
+                <span className="text-gray-200 font-mono">
+                  {diagnostic?.docIdQueryMatchFound === null ||
+                  diagnostic?.docIdQueryMatchFound === undefined
+                    ? 'N/A'
+                    : String(diagnostic.docIdQueryMatchFound)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-gray-500 font-bold text-[10px]">
+                  matching doc role === &apos;admin&apos;:
+                </span>
+                <span className="text-gray-200 font-mono">
+                  {diagnostic?.docIdQueryMatchIsAdmin === null ||
+                  diagnostic?.docIdQueryMatchIsAdmin === undefined
+                    ? 'N/A'
+                    : String(diagnostic.docIdQueryMatchIsAdmin)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-gray-500 font-bold text-[10px]">
+                  error code:
+                </span>
+                <span
+                  className={`font-mono ${
+                    diagnostic?.docIdQueryErrorCode
+                      ? 'text-red-300'
+                      : 'text-gray-200'
+                  }`}
+                >
+                  {diagnostic?.docIdQueryErrorCode ?? 'none'}
+                </span>
+              </div>
+            </div>
           </div>
           <div className="flex flex-col gap-3">
             <button

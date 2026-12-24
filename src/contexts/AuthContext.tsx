@@ -15,7 +15,15 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { collection, doc, getDocFromServer, getDocs } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  documentId,
+  getDocFromServer,
+  getDocs,
+  query,
+  where,
+} from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
 import type { UserProfile, UserRole } from '../../types';
 
@@ -40,6 +48,11 @@ export interface ProfileDiagnostic {
   collectionMatchIsAdmin: boolean | null;
   sameFirestoreInstance: boolean | null;
   collectionErrorCode: string | null;
+  docIdQuerySucceeded: boolean | null;
+  docIdQueryDocCount: number | null;
+  docIdQueryMatchFound: boolean | null;
+  docIdQueryMatchIsAdmin: boolean | null;
+  docIdQueryErrorCode: string | null;
 }
 
 interface AuthContextValue {
@@ -152,6 +165,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       let sameFirestoreInstance: boolean | null = null;
       let collectionErrorCode: string | null = null;
 
+      // TEMPORARY DIAGNOSTIC — second check using where(documentId(), '==', firebaseUser.uid).
+      let docIdQuerySucceeded: boolean | null = null;
+      let docIdQueryDocCount: number | null = null;
+      let docIdQueryMatchFound: boolean | null = null;
+      let docIdQueryMatchIsAdmin: boolean | null = null;
+      let docIdQueryErrorCode: string | null = null;
+
       if (!exists) {
         const usersCollectionRef = collection(db, 'users');
         sameFirestoreInstance =
@@ -189,6 +209,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
               ? String((queryError as { code?: unknown }).code)
               : 'unknown';
         }
+
+        try {
+          const userQuery = query(
+            collection(db, 'users'),
+            where(documentId(), '==', firebaseUser.uid)
+          );
+
+          const userQuerySnapshot = await getDocs(userQuery);
+          docIdQuerySucceeded = true;
+          docIdQueryDocCount = userQuerySnapshot.size;
+
+          const matchingDoc = userQuerySnapshot.docs[0];
+          docIdQueryMatchFound = Boolean(matchingDoc);
+          if (matchingDoc) {
+            const matchData = matchingDoc.data() as Record<string, unknown>;
+            docIdQueryMatchIsAdmin = matchData.role === 'admin';
+          } else {
+            docIdQueryMatchIsAdmin = false;
+          }
+        } catch (docIdError) {
+          docIdQuerySucceeded = false;
+          docIdQueryDocCount = null;
+          docIdQueryMatchFound = null;
+          docIdQueryMatchIsAdmin = null;
+          docIdQueryErrorCode =
+            typeof docIdError === 'object' &&
+            docIdError !== null &&
+            'code' in docIdError
+              ? String((docIdError as { code?: unknown }).code)
+              : 'unknown';
+        }
       }
 
       setDiagnostic({
@@ -205,6 +256,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         collectionMatchIsAdmin,
         sameFirestoreInstance,
         collectionErrorCode,
+        docIdQuerySucceeded,
+        docIdQueryDocCount,
+        docIdQueryMatchFound,
+        docIdQueryMatchIsAdmin,
+        docIdQueryErrorCode,
       });
 
       if (!exists) {
@@ -272,6 +328,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         collectionMatchIsAdmin: null,
         sameFirestoreInstance: null,
         collectionErrorCode: null,
+        docIdQuerySucceeded: null,
+        docIdQueryDocCount: null,
+        docIdQueryMatchFound: null,
+        docIdQueryMatchIsAdmin: null,
+        docIdQueryErrorCode: null,
       });
 
       if (code === 'permission-denied') {
