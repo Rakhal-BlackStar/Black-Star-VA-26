@@ -30,3 +30,22 @@ export interface ChatMessage {
   role: 'user' | 'model';
   text: string;
 }
+
+export type UserRole = 'admin' | 'client';
+
+export type PortalCollection =
+  | 'users'
+  | 'clients'
+  | 'projects'
+  | 'tasks'
+  | 'documents'
+  | 'invoices';
+
+export interface UserProfile {
+  uid: string;
+  role: UserRole;
+  email?: string;
+  displayName?: string;
+  companyName?: string;
+  clientId?: string;
+}

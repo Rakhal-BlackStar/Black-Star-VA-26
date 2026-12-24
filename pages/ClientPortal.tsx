@@ -1,432 +1,783 @@
+import React, { useState } from 'react';
+import {
+  getFirebaseAuthErrorMessage,
+  useAuth,
+} from '../src/contexts/AuthContext';
+import type { PortalCollection, UserProfile } from '../types';
 
-import React, { useState, useMemo } from 'react';
+type LoginMode = 'signin' | 'reset';
 
-interface Task {
-  id: number;
-  task: string;
-  status: string;
-  owner: string;
-  priority: 'High' | 'Medium' | 'Low';
-  dueDate: string;
-  createdAt: number;
+interface ModulePlaceholder {
+  collection: PortalCollection;
+  title: string;
+  description: string;
+  icon: string;
 }
 
-type SortField = 'priority' | 'dueDate' | 'createdAt';
+const ADMIN_MODULES: ModulePlaceholder[] = [
+  {
+    collection: 'clients',
+    title: 'Clients Directory',
+    description: 'Manage invited client accounts and company profiles.',
+    icon: 'fa-building',
+  },
+  {
+    collection: 'projects',
+    title: 'Projects Overview',
+    description: 'Track active client engagements and project status.',
+    icon: 'fa-folder-open',
+  },
+  {
+    collection: 'tasks',
+    title: 'Task Queue',
+    description: 'Assign, prioritize, and oversee deliverables across clients.',
+    icon: 'fa-tasks',
+  },
+  {
+    collection: 'documents',
+    title: 'Documents',
+    description: 'Organize shared deliverables, briefs, and files.',
+    icon: 'fa-file-alt',
+  },
+  {
+    collection: 'invoices',
+    title: 'Invoices & Billing',
+    description: 'Review client billing records and invoice status.',
+    icon: 'fa-file-invoice-dollar',
+  },
+];
 
-const ClientPortal: React.FC = () => {
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
-  const [showConfirmDialog, setShowConfirmDialog] = useState(false);
-  const [rating, setRating] = useState(0);
-  const [hover, setHover] = useState(0);
-  const [completingId, setCompletingId] = useState<number | null>(null);
-  const [sortField, setSortField] = useState<SortField>('createdAt');
-  
-  const [tasks, setTasks] = useState<Task[]>([
-    { 
-      id: 1, 
-      task: "Quarterly Board Deck Preparation", 
-      status: "In Progress", 
-      owner: "Sarah M.", 
-      priority: "High", 
-      dueDate: "2024-09-15", 
-      createdAt: Date.now() - 86400000 * 2 
-    },
-    { 
-      id: 2, 
-      task: "Booking Tokyo Logistics", 
-      status: "Review", 
-      owner: "James K.", 
-      priority: "Medium", 
-      dueDate: "2024-09-10", 
-      createdAt: Date.now() - 86400000 
-    },
-    { 
-      id: 3, 
-      task: "CRM System Migration", 
-      status: "Scheduled", 
-      owner: "Tech Team", 
-      priority: "High", 
-      dueDate: "2024-09-20", 
-      createdAt: Date.now() - 3600000 
-    },
-  ]);
-  const [newTaskInput, setNewTaskInput] = useState("");
+const getDisplayLabel = (profile: UserProfile | null, fallbackEmail?: string | null): string => {
+  if (profile?.displayName) return profile.displayName;
+  if (profile?.email) return profile.email;
+  if (fallbackEmail) return fallbackEmail;
+  return profile?.role === 'admin' ? 'Owner' : 'Client';
+};
 
-  const sortedTasks = useMemo(() => {
-    return [...tasks].sort((a, b) => {
-      if (sortField === 'priority') {
-        const priorityMap = { High: 3, Medium: 2, Low: 1 };
-        return priorityMap[b.priority] - priorityMap[a.priority];
-      }
-      if (sortField === 'dueDate') {
-        return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
-      }
-      if (sortField === 'createdAt') {
-        return b.createdAt - a.createdAt;
-      }
-      return 0;
-    });
-  }, [tasks, sortField]);
+const PortalCardShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div className="min-h-[80vh] flex items-center justify-center px-4 py-16 bg-black">
+    <div className="glass p-10 rounded-[2.5rem] w-full max-w-md border border-white/10 shadow-2xl relative overflow-hidden">
+      <div className="absolute top-0 left-0 w-full h-1 bg-[#ab7e31]"></div>
+      {children}
+    </div>
+  </div>
+);
 
-  const handleFeedbackClick = (e: React.FormEvent) => {
-    e.preventDefault();
-    setShowConfirmDialog(true);
-  };
+const BrandHeader: React.FC<{ subtitle: string }> = ({ subtitle }) => (
+  <div className="text-center mb-8">
+    <span className="text-2xl font-black logo-font text-white tracking-tighter uppercase">
+      BLACK<span className="text-[#ab7e31]">STAR</span> VA
+    </span>
+    <p className="text-gray-500 text-xs mt-2 uppercase tracking-widest font-bold">
+      {subtitle}
+    </p>
+  </div>
+);
 
-  const confirmFeedbackSubmit = () => {
-    setShowConfirmDialog(false);
-    setFeedbackSubmitted(true);
-    setTimeout(() => setFeedbackSubmitted(false), 5000);
-  };
+const StagePlaceholderBadge: React.FC<{ label?: string }> = ({
+  label = 'Not Connected Yet',
+}) => (
+  <span className="inline-flex items-center px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest bg-[#ab7e31]/15 text-[#ab7e31] border border-[#ab7e31]/30">
+    {label}
+  </span>
+);
 
-  const handleAddTask = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTaskInput.trim()) return;
-    
-    const newTask: Task = { 
-      id: Date.now(),
-      task: newTaskInput, 
-      status: "Scheduled", 
-      owner: "Sarah M.",
-      priority: "Medium",
-      dueDate: new Date(Date.now() + 86400000 * 7).toISOString().split('T')[0], // Default 1 week out
-      createdAt: Date.now()
-    };
-    
-    setTasks([newTask, ...tasks]);
-    setNewTaskInput("");
-  };
-
-  const handleCompleteTask = (id: number) => {
-    setCompletingId(id);
-    setTimeout(() => {
-      setTasks(prev => prev.filter(t => t.id !== id));
-      setCompletingId(null);
-    }, 500);
-  };
-
-  if (!isLoggedIn) {
-    return (
-      <div className="min-h-[80vh] flex items-center justify-center px-4 bg-black">
-        <div className="glass p-10 rounded-[2.5rem] w-full max-w-md border border-white/10 shadow-2xl relative overflow-hidden">
-          <div className="absolute top-0 left-0 w-full h-1 bg-[#ab7e31]"></div>
-          <div className="text-center mb-8">
-             <span className="text-2xl font-black logo-font text-white tracking-tighter uppercase">
-                BLACK<span className="text-[#ab7e31]">STAR</span> VA
-              </span>
-              <p className="text-gray-500 text-sm mt-2 uppercase tracking-widest font-bold">Client Portal Access</p>
-          </div>
-          
-          <div className="space-y-6">
-            <div>
-              <label className="block text-gray-400 text-xs font-bold uppercase tracking-widest mb-2">Email Address</label>
-              <input 
-                type="email" 
-                defaultValue="founder@technova.com"
-                className="w-full bg-black border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-[#ab7e31]/50"
-              />
-            </div>
-            <div>
-              <label className="block text-gray-400 text-xs font-bold uppercase tracking-widest mb-2">Password</label>
-              <input 
-                type="password" 
-                defaultValue="••••••••••••"
-                className="w-full bg-black border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-[#ab7e31]/50"
-              />
-            </div>
-            <button 
-              onClick={() => setIsLoggedIn(true)}
-              className="w-full bg-white text-black font-black uppercase tracking-widest py-4 rounded-xl hover:bg-[#ab7e31] transition-all shadow-lg"
-            >
-              Sign In
-            </button>
-            <div className="text-center">
-              <a href="#" className="text-xs text-gray-600 hover:text-[#ab7e31] underline transition-colors">Forgot Password?</a>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
+const AdminDashboard: React.FC<{
+  profile: UserProfile;
+  authEmail: string | null;
+  onSignOut: () => Promise<void>;
+  isSigningOut: boolean;
+}> = ({ profile, authEmail, onSignOut, isSigningOut }) => {
+  const displayLabel = getDisplayLabel(profile, authEmail);
 
   return (
     <div className="py-12 animate-fade-in pb-32 bg-black min-h-screen">
-      {showConfirmDialog && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center px-4 bg-black/80 backdrop-blur-sm animate-fade-in">
-          <div className="glass p-8 md:p-12 rounded-[2.5rem] max-w-md w-full border border-[#ab7e31]/30 shadow-2xl text-center">
-            <div className="w-16 h-16 bg-[#ab7e31]/20 rounded-full flex items-center justify-center mx-auto mb-6 border border-[#ab7e31]/30">
-              <i className="fas fa-question text-[#ab7e31] text-2xl"></i>
-            </div>
-            <h3 className="text-2xl font-black logo-font text-white mb-4 uppercase tracking-widest">Confirm Submission</h3>
-            <p className="text-gray-400 mb-10 font-light leading-relaxed">
-              Are you sure you want to submit this feedback? Your evaluation helps us maintain the Black Star standard of excellence.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-4">
-              <button 
-                onClick={confirmFeedbackSubmit}
-                className="flex-grow py-4 bg-[#ab7e31] text-black font-black rounded-xl text-xs uppercase tracking-widest hover:bg-white transition-all shadow-lg"
-              >
-                Yes, Submit
-              </button>
-              <button 
-                onClick={() => setShowConfirmDialog(false)}
-                className="flex-grow py-4 glass text-white font-black rounded-xl text-xs uppercase tracking-widest border border-white/10 hover:bg-white/5 transition-all"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       <div className="max-w-7xl mx-auto px-4">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-10 gap-4">
           <div>
-            <h1 className="text-3xl font-black logo-font text-white">Welcome back, Alexandra</h1>
-            <p className="text-gray-500 font-light">Your Black Star Executive Team is currently online.</p>
+            <div className="flex items-center gap-3 mb-2">
+              <span className="inline-flex items-center px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest bg-[#ab7e31]/20 text-[#ab7e31] border border-[#ab7e31]/30">
+                Owner / Admin
+              </span>
+              <span className="text-[10px] font-black uppercase tracking-widest text-gray-500">
+                Stage 1 Connected
+              </span>
+            </div>
+            <h1 className="text-3xl font-black logo-font text-white">
+              Welcome back, {displayLabel}
+            </h1>
+            <p className="text-gray-500 font-light mt-1">
+              Black Star VA Owner Portal — live Firestore modules are pending Stage 2 approval.
+            </p>
           </div>
           <div className="flex space-x-2">
-            <button className="glass px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-white/5 border border-white/10 text-white">Project Brief +</button>
-            <button onClick={() => setIsLoggedIn(false)} className="bg-red-500/10 text-red-500 px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-red-500/20">Sign Out</button>
+            <button
+              type="button"
+              onClick={onSignOut}
+              disabled={isSigningOut}
+              className="bg-red-500/10 text-red-400 px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-red-500/20 border border-red-500/20 transition-all disabled:opacity-50"
+            >
+              {isSigningOut ? 'Signing Out...' : 'Sign Out'}
+            </button>
           </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-8">
             <div className="glass p-8 rounded-3xl border border-white/5">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-8 gap-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
                 <h3 className="text-xl font-black logo-font text-white flex items-center uppercase tracking-widest">
-                  <i className="fas fa-tasks text-[#ab7e31] mr-3"></i> Active Tasks
+                  <i className="fas fa-shield-alt text-[#ab7e31] mr-3"></i>
+                  Portal Modules
                 </h3>
-                
-                <div className="flex items-center space-x-2 bg-white/5 p-1 rounded-xl border border-white/5">
-                  <span className="text-[9px] font-black text-gray-500 uppercase tracking-widest px-3">Sort By:</span>
-                  {(['createdAt', 'priority', 'dueDate'] as SortField[]).map((field) => (
-                    <button
-                      key={field}
-                      onClick={() => setSortField(field)}
-                      className={`px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all ${
-                        sortField === field 
-                          ? 'bg-[#ab7e31] text-black shadow-lg shadow-[#ab7e31]/20' 
-                          : 'text-gray-400 hover:text-white hover:bg-white/5'
-                      }`}
-                    >
-                      {field === 'createdAt' ? 'Newest' : field === 'dueDate' ? 'Due Date' : 'Priority'}
-                    </button>
-                  ))}
-                </div>
+                <StagePlaceholderBadge label="Placeholder — Stage 2" />
               </div>
 
-              <form onSubmit={handleAddTask} className="mb-8 relative group">
-                <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none">
-                  <i className="fas fa-plus text-[#ab7e31] text-xs"></i>
-                </div>
-                <input 
-                  type="text" 
-                  value={newTaskInput}
-                  onChange={(e) => setNewTaskInput(e.target.value)}
-                  placeholder="Quick add a new task..."
-                  className="w-full bg-black/50 border border-white/10 rounded-2xl pl-10 pr-24 py-4 text-sm text-white focus:outline-none focus:border-[#ab7e31]/50 focus:bg-black transition-all placeholder:text-gray-700"
-                />
-                <button 
-                  type="submit"
-                  className="absolute right-2 top-2 bottom-2 px-6 bg-white hover:bg-[#ab7e31] text-black text-[10px] font-black uppercase tracking-widest rounded-xl transition-all"
-                >
-                  Add Task
-                </button>
-              </form>
-
-              <div className="space-y-4">
-                {sortedTasks.map((t) => (
-                  <div 
-                    key={t.id} 
-                    className={`flex flex-col sm:flex-row items-start sm:items-center justify-between p-5 bg-white/5 rounded-2xl border border-white/5 hover:border-white/10 transition-all duration-500 gap-4 ${
-                      completingId === t.id ? 'opacity-0 scale-95 -translate-y-4 pointer-events-none shadow-[0_0_30px_rgba(171,126,49,0.3)]' : 'opacity-100 scale-100'
-                    }`}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {ADMIN_MODULES.map((mod) => (
+                  <div
+                    key={mod.collection}
+                    className="p-6 bg-white/5 rounded-2xl border border-white/5 flex flex-col justify-between gap-4"
                   >
-                    <div className="flex items-center space-x-4 flex-grow">
-                      <div className={`w-10 h-10 rounded-full flex items-center justify-center text-xs font-black border ${
-                        t.priority === 'High' ? 'bg-red-500/10 text-red-400 border-red-500/20' :
-                        t.priority === 'Medium' ? 'bg-[#ab7e31]/10 text-[#ab7e31] border-[#ab7e31]/20' :
-                        'bg-gray-500/10 text-gray-400 border-white/10'
-                      }`}>
-                        {t.priority[0]}
-                      </div>
-                      <div>
-                        <p className={`text-white font-bold text-sm transition-all duration-300 ${completingId === t.id ? 'line-through text-gray-500' : ''}`}>
-                          {t.task}
-                        </p>
-                        <div className="flex items-center space-x-3 mt-1">
-                          <p className="text-[10px] text-gray-500 uppercase tracking-widest font-bold">Assigned to {t.owner}</p>
-                          <span className="w-1 h-1 bg-gray-700 rounded-full"></span>
-                          <p className="text-[10px] text-gray-500 uppercase tracking-widest font-bold">Due {new Date(t.dueDate).toLocaleDateString()}</p>
+                    <div>
+                      <div className="flex items-center justify-between mb-4">
+                        <div className="w-10 h-10 rounded-xl bg-[#ab7e31]/15 text-[#ab7e31] border border-[#ab7e31]/30 flex items-center justify-center">
+                          <i className={`fas ${mod.icon} text-sm`}></i>
                         </div>
+                        <span className="text-[9px] font-black uppercase tracking-widest text-gray-500">
+                          {mod.collection}
+                        </span>
                       </div>
+                      <h4 className="text-white font-bold text-sm mb-1">{mod.title}</h4>
+                      <p className="text-gray-500 text-xs font-light leading-relaxed">
+                        {mod.description}
+                      </p>
                     </div>
-                    <div className="flex items-center space-x-4 w-full sm:w-auto justify-end">
-                      <span className={`text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full ${
-                        t.status === 'In Progress' ? 'bg-blue-500/20 text-blue-400' : 
-                        t.status === 'Review' ? 'bg-[#ab7e31]/20 text-[#ab7e31]' : 'bg-gray-500/20 text-gray-400'
-                      }`}>
-                        {t.status}
-                      </span>
-                      <button 
-                        onClick={() => handleCompleteTask(t.id)}
-                        className="w-10 h-10 rounded-xl bg-white/5 hover:bg-[#ab7e31] text-gray-500 hover:text-black flex items-center justify-center transition-all border border-white/5 hover:border-transparent group/btn"
-                        title="Mark as Complete"
-                      >
-                        <i className={`fas fa-check text-xs transition-transform group-hover/btn:scale-125 ${completingId === t.id ? 'animate-bounce' : ''}`}></i>
-                      </button>
+                    <div className="pt-3 border-t border-white/5 text-[10px] font-black uppercase tracking-widest text-gray-600">
+                      Live data not connected yet
                     </div>
                   </div>
                 ))}
-                {tasks.length === 0 && (
-                  <div className="py-12 text-center text-gray-600">
-                    <i className="fas fa-check-double text-4xl mb-4 block opacity-20"></i>
-                    <p className="text-sm font-light uppercase tracking-widest">All tasks completed. You're operating at peak potential.</p>
-                  </div>
-                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-8">
+            <div className="glass p-8 rounded-3xl border border-[#ab7e31]/30 bg-[#ab7e31]/5 relative overflow-hidden">
+              <div className="absolute -bottom-4 -right-4 opacity-5 transform rotate-12 pointer-events-none">
+                <i className="fas fa-user-shield text-9xl text-white"></i>
+              </div>
+              <h3 className="text-xs font-black text-gray-400 uppercase tracking-[0.3em] mb-6 relative z-10">
+                Verified Account
+              </h3>
+              <div className="space-y-4 text-xs relative z-10">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">
+                    Email
+                  </p>
+                  <p className="text-white font-bold break-all">
+                    {profile.email ?? authEmail ?? 'Unavailable'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">
+                    Role
+                  </p>
+                  <p className="text-[#ab7e31] font-black uppercase tracking-widest">
+                    {profile.role}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">
+                    Profile Document
+                  </p>
+                  <p className="text-gray-300 font-mono text-[11px] break-all">
+                    users/{profile.uid}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="glass p-8 rounded-3xl border border-white/5">
+              <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.3em] mb-4">
+                Stage 1 Status
+              </h3>
+              <ul className="space-y-3 text-xs text-gray-400 font-light">
+                <li className="flex items-start gap-3">
+                  <i className="fas fa-check text-[#ab7e31] mt-0.5"></i>
+                  <span>Firebase Email/Password authentication active</span>
+                </li>
+                <li className="flex items-start gap-3">
+                  <i className="fas fa-check text-[#ab7e31] mt-0.5"></i>
+                  <span>Session persistence enabled across refreshes</span>
+                </li>
+                <li className="flex items-start gap-3">
+                  <i className="fas fa-check text-[#ab7e31] mt-0.5"></i>
+                  <span>Firestore profile lookup verified at users/&#123;uid&#125;</span>
+                </li>
+                <li className="flex items-start gap-3">
+                  <i className="fas fa-clock text-gray-600 mt-0.5"></i>
+                  <span>
+                    Live client, project, task, document, and invoice data pending Stage 2
+                  </span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const ClientDashboard: React.FC<{
+  profile: UserProfile;
+  authEmail: string | null;
+  onSignOut: () => Promise<void>;
+  isSigningOut: boolean;
+}> = ({ profile, authEmail, onSignOut, isSigningOut }) => {
+  const displayLabel = getDisplayLabel(profile, authEmail);
+
+  return (
+    <div className="py-12 animate-fade-in pb-32 bg-black min-h-screen">
+      <div className="max-w-7xl mx-auto px-4">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-10 gap-4">
+          <div>
+            <div className="flex items-center gap-3 mb-2">
+              <span className="inline-flex items-center px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest bg-white/10 text-white border border-white/15">
+                Client Account
+              </span>
+              {profile.companyName && (
+                <span className="text-[10px] font-black uppercase tracking-widest text-[#ab7e31]">
+                  {profile.companyName}
+                </span>
+              )}
+            </div>
+            <h1 className="text-3xl font-black logo-font text-white">
+              Welcome back, {displayLabel}
+            </h1>
+            <p className="text-gray-500 font-light mt-1">
+              Your authenticated client portal is active. Live workspace data will be connected in Stage 2.
+            </p>
+          </div>
+          <div className="flex space-x-2">
+            <button
+              type="button"
+              onClick={onSignOut}
+              disabled={isSigningOut}
+              className="bg-red-500/10 text-red-400 px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-red-500/20 border border-red-500/20 transition-all disabled:opacity-50"
+            >
+              {isSigningOut ? 'Signing Out...' : 'Sign Out'}
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="lg:col-span-2 space-y-8">
+            <div className="glass p-8 rounded-3xl border border-white/5">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 gap-4">
+                <h3 className="text-xl font-black logo-font text-white flex items-center uppercase tracking-widest">
+                  <i className="fas fa-tasks text-[#ab7e31] mr-3"></i> Active Tasks
+                </h3>
+                <StagePlaceholderBadge />
+              </div>
+              <div className="py-12 text-center border border-dashed border-white/10 rounded-2xl bg-white/[0.02] px-4">
+                <i className="fas fa-inbox text-3xl text-gray-700 mb-3 block"></i>
+                <p className="text-sm text-gray-400 font-medium">
+                  Task records are not connected yet.
+                </p>
+                <p className="text-xs text-gray-600 mt-1 font-light">
+                  Your live tasks from the <span className="text-gray-400">tasks</span> collection will appear here once Stage 2 is enabled.
+                </p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
               <div className="glass p-8 rounded-3xl border border-white/5">
-                <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.3em] mb-6">Hour Utilization</h3>
-                <div className="flex items-end space-x-2 h-32 mb-6">
-                  {[40, 60, 45, 80, 55, 90, 70].map((h, i) => (
-                    <div key={i} className="flex-1 bg-[#ab7e31]/20 rounded-t-lg transition-all hover:bg-[#ab7e31]" style={{ height: `${h}%` }}></div>
-                  ))}
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.3em]">
+                    Projects
+                  </h3>
+                  <StagePlaceholderBadge label="Stage 2" />
                 </div>
-                <div className="flex justify-between text-[10px] text-gray-400 font-black uppercase tracking-widest">
-                  <span>Current Period</span>
-                  <span className="text-white">72/80 Hours used</span>
-                </div>
+                <p className="text-sm text-gray-400 font-light leading-relaxed">
+                  Project milestones and utilization metrics are not yet connected to live data.
+                </p>
               </div>
-              
-              <div className="glass p-8 rounded-3xl border border-white/5 flex flex-col justify-between">
-                <div>
-                  <h3 className="text-[10px] font-black text-gray-500 uppercase tracking-[0.3em] mb-4">Next Engagement</h3>
-                  <p className="text-2xl text-white font-black logo-font leading-tight">Product Sprint <br />Review</p>
-                  <p className="text-[#ab7e31] text-xs mt-2 font-bold">Today at 4:30 PM (CST)</p>
+
+              <div className="glass p-8 rounded-3xl border border-white/5">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.3em]">
+                    Documents
+                  </h3>
+                  <StagePlaceholderBadge label="Stage 2" />
                 </div>
-                <button className="w-full mt-6 py-3 bg-white text-black font-black rounded-xl text-xs uppercase tracking-widest hover:bg-[#ab7e31] transition-colors">Join Zoom</button>
+                <p className="text-sm text-gray-400 font-light leading-relaxed">
+                  Shared client documents will appear here once the documents collection is connected.
+                </p>
               </div>
             </div>
 
-            <div className="glass p-10 rounded-[2.5rem] border border-white/5 relative overflow-hidden">
-               <div className="absolute top-0 right-0 w-48 h-48 bg-[#ab7e31]/5 rounded-full blur-3xl -mr-24 -mt-24"></div>
-               <div className="relative z-10">
-                  <div className="mb-8">
-                    <h3 className="text-xl font-black logo-font text-white uppercase tracking-widest flex items-center">
-                      <i className="fas fa-star-half-stroke text-[#ab7e31] mr-3"></i> Stellar Feedback
-                    </h3>
-                    <p className="text-gray-500 text-sm mt-1 font-light">How are we performing? Help us refine your elite experience.</p>
-                  </div>
-
-                  {feedbackSubmitted ? (
-                    <div className="py-12 text-center animate-fade-in">
-                      <div className="w-16 h-16 bg-[#ab7e31]/20 rounded-full flex items-center justify-center mx-auto mb-4 border border-[#ab7e31]/30">
-                        <i className="fas fa-check text-[#ab7e31] text-xl"></i>
-                      </div>
-                      <h4 className="text-white font-bold text-lg mb-2">Feedback Received</h4>
-                      <p className="text-gray-500 text-sm">Thank you for helping us maintain the Black Star standard.</p>
-                    </div>
-                  ) : (
-                    <form onSubmit={handleFeedbackClick} className="space-y-6">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div>
-                          <label className="block text-[10px] font-black text-gray-500 uppercase tracking-widest mb-3">Evaluation Subject</label>
-                          <select className="w-full bg-black border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#ab7e31]/50 appearance-none font-bold">
-                            <option>General Service Quality</option>
-                            <option>Sarah Miller (Admin)</option>
-                            <option>Marcus Chen (Creative)</option>
-                            <option>Technical Support Team</option>
-                            <option>Bookkeeping Accuracy</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-black text-gray-500 uppercase tracking-widest mb-3">Stellar Rating</label>
-                          <div className="flex space-x-2">
-                            {[1, 2, 3, 4, 5].map((star) => (
-                              <button
-                                key={star}
-                                type="button"
-                                className={`text-2xl transition-all ${
-                                  (hover || rating) >= star ? 'text-[#ab7e31]' : 'text-gray-800'
-                                }`}
-                                onClick={() => setRating(star)}
-                                onMouseEnter={() => setHover(star)}
-                                onMouseLeave={() => setHover(0)}
-                              >
-                                <i className="fas fa-star"></i>
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-[10px] font-black text-gray-500 uppercase tracking-widest mb-3">Your Perspective</label>
-                        <textarea 
-                          rows={3}
-                          placeholder="What can we do to further elevate your partnership?"
-                          className="w-full bg-black border border-white/10 rounded-2xl px-5 py-4 text-sm text-white focus:outline-none focus:border-[#ab7e31]/50 placeholder:text-gray-700 font-light leading-relaxed"
-                        ></textarea>
-                      </div>
-
-                      <button 
-                        type="submit"
-                        className="px-10 py-4 bg-[#ab7e31] text-black font-black rounded-xl text-xs uppercase tracking-[0.2em] hover:bg-white transition-all shadow-xl shadow-[#ab7e31]/10"
-                      >
-                        Submit Evaluation
-                      </button>
-                    </form>
-                  )}
-               </div>
+            <div className="glass p-8 rounded-3xl border border-white/5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+                <h3 className="text-xl font-black logo-font text-white uppercase tracking-widest flex items-center">
+                  <i className="fas fa-star-half-stroke text-[#ab7e31] mr-3"></i>
+                  Feedback
+                </h3>
+                <StagePlaceholderBadge />
+              </div>
+              <p className="text-gray-500 text-sm font-light">
+                Feedback submission is disabled during Stage 1 authentication setup.
+              </p>
             </div>
           </div>
 
           <div className="space-y-8">
-             <div className="glass p-8 rounded-3xl border border-white/5">
-                <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.3em] mb-6">Strategic Team</h3>
-                <div className="space-y-6">
-                  {[
-                    { name: "Sarah Miller", role: "Lead Executive Admin", img: "https://picsum.photos/id/64/100/100" },
-                    { name: "Marcus Chen", role: "Creative Strategist", img: "https://picsum.photos/id/91/100/100" },
-                    { name: "Aria AI", role: "Stellar Support Agent", img: "https://picsum.photos/id/1/100/100" }
-                  ].map((m, i) => (
-                    <div key={i} className="flex items-center space-x-4">
-                      <div className="relative">
-                        <img src={m.img} alt={m.name} className="w-12 h-12 rounded-xl border border-white/10 object-cover" />
-                        <div className="absolute -bottom-1 -right-1 w-3 h-3 rounded-full bg-green-500 border-2 border-black"></div>
-                      </div>
-                      <div>
-                        <p className="text-white text-sm font-bold">{m.name}</p>
-                        <p className="text-gray-500 text-[10px] uppercase tracking-widest font-bold">{m.role}</p>
-                      </div>
-                    </div>
-                  ))}
+            <div className="glass p-8 rounded-3xl border border-white/5">
+              <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.3em] mb-6">
+                Account Details
+              </h3>
+              <div className="space-y-4 text-xs">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">
+                    Signed In As
+                  </p>
+                  <p className="text-white font-bold break-all">
+                    {profile.email ?? authEmail ?? 'Unavailable'}
+                  </p>
                 </div>
-                <button className="w-full mt-8 py-3.5 glass text-white text-[10px] font-black uppercase tracking-widest rounded-xl border border-white/10 hover:bg-white/5 transition-colors">Direct Messaging</button>
-             </div>
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">
+                    Portal Role
+                  </p>
+                  <p className="text-[#ab7e31] font-black uppercase tracking-widest">
+                    {profile.role}
+                  </p>
+                </div>
+              </div>
+            </div>
 
-             <div className="glass p-8 rounded-3xl border border-[#ab7e31]/30 bg-[#ab7e31]/5 relative overflow-hidden">
-                <div className="absolute -bottom-4 -right-4 opacity-5 transform rotate-12">
-                   <i className="fas fa-file-invoice-dollar text-9xl text-white"></i>
-                </div>
-                <h3 className="text-xs font-black text-gray-400 uppercase tracking-[0.3em] mb-2">Finance</h3>
-                <p className="text-white font-bold text-sm mb-6">Cosmic Enterprise Plan</p>
-                <div className="text-4xl font-black logo-font text-white mb-4 tracking-tighter">
-                  <span className="text-xl text-[#ab7e31] mr-1">$</span>2,500.00
-                </div>
-                <p className="text-[10px] text-gray-500 mb-8 font-black uppercase tracking-widest">Renewal: Sept 1, 2024</p>
-                <button className="w-full py-4 bg-[#ab7e31] text-black font-black rounded-xl text-[10px] uppercase tracking-widest hover:bg-white transition-colors shadow-xl shadow-[#ab7e31]/10 relative z-10">Manage Billing</button>
-             </div>
+            <div className="glass p-8 rounded-3xl border border-[#ab7e31]/30 bg-[#ab7e31]/5 relative overflow-hidden">
+              <div className="absolute -bottom-4 -right-4 opacity-5 transform rotate-12 pointer-events-none">
+                <i className="fas fa-file-invoice-dollar text-9xl text-white"></i>
+              </div>
+              <div className="flex items-center justify-between gap-2 mb-4 relative z-10">
+                <h3 className="text-xs font-black text-gray-400 uppercase tracking-[0.3em]">
+                  Invoices &amp; Billing
+                </h3>
+                <StagePlaceholderBadge label="Stage 2" />
+              </div>
+              <p className="text-sm text-gray-400 font-light leading-relaxed relative z-10">
+                Billing details and invoices are not connected yet. No payment actions are active in Stage 1.
+              </p>
+            </div>
           </div>
         </div>
       </div>
     </div>
+  );
+};
+
+const ClientPortal: React.FC = () => {
+  const {
+    user,
+    profile,
+    role,
+    authStatus,
+    accessDeniedReason,
+    diagnostic,
+    signIn,
+    sendPasswordReset,
+    logout,
+    refreshProfile,
+  } = useAuth();
+
+  const [loginMode, setLoginMode] = useState<LoginMode>('signin');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [resetSuccess, setResetSuccess] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+
+  const handleSignInSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    setResetSuccess(null);
+
+    if (!email.trim() || !password) {
+      setFormError('Please enter both your email address and password.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await signIn(email, password);
+      setPassword('');
+    } catch (error) {
+      setFormError(getFirebaseAuthErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handlePasswordResetSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    setResetSuccess(null);
+
+    if (!email.trim()) {
+      setFormError('Please enter your email address to receive a reset link.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await sendPasswordReset(email);
+      setResetSuccess(
+        'If an account exists for that email address, a password reset link has been sent.'
+      );
+    } catch (error) {
+      setFormError(getFirebaseAuthErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    setFormError(null);
+    setResetSuccess(null);
+    setIsSigningOut(true);
+    try {
+      await logout();
+      setLoginMode('signin');
+    } catch {
+      setFormError('Unable to sign out right now. Please try again.');
+    } finally {
+      setIsSigningOut(false);
+    }
+  };
+
+  const handleRetryVerification = async () => {
+    setIsRetrying(true);
+    try {
+      await refreshProfile();
+    } finally {
+      setIsRetrying(false);
+    }
+  };
+
+  const switchMode = (nextMode: LoginMode) => {
+    setLoginMode(nextMode);
+    setFormError(null);
+    setResetSuccess(null);
+  };
+
+  if (authStatus === 'loading') {
+    return (
+      <PortalCardShell>
+        <BrandHeader subtitle="Client Portal Access" />
+        <div className="py-10 flex flex-col items-center text-center space-y-4">
+          <div className="w-10 h-10 border-2 border-[#ab7e31] border-t-transparent rounded-full animate-spin"></div>
+          <p className="text-xs font-bold uppercase tracking-widest text-gray-400">
+            Verifying Portal Session...
+          </p>
+        </div>
+      </PortalCardShell>
+    );
+  }
+
+  if (authStatus === 'access_denied') {
+    return (
+      <PortalCardShell>
+        <BrandHeader subtitle="Access Denied" />
+        <div className="text-center space-y-6">
+          <div className="w-14 h-14 bg-red-500/10 border border-red-500/30 rounded-full flex items-center justify-center mx-auto">
+            <i className="fas fa-lock text-red-400 text-xl"></i>
+          </div>
+          <div className="space-y-2">
+            <h2 className="text-lg font-black logo-font text-white uppercase tracking-wider">
+              Portal Access Denied
+            </h2>
+            <p className="text-sm text-gray-400 font-light leading-relaxed">
+              {accessDeniedReason ??
+                'Your account does not currently have permission to access this portal.'}
+            </p>
+          </div>
+          {user?.email && (
+            <div className="p-3 rounded-xl bg-black/60 border border-white/10 text-xs text-gray-400 break-all">
+              Signed in as <span className="text-white font-semibold">{user.email}</span>
+            </div>
+          )}
+          <div className="p-4 rounded-xl bg-black/60 border border-[#ab7e31]/25 text-left text-[11px] space-y-2">
+            <p className="text-[9px] font-black uppercase tracking-widest text-[#ab7e31]">
+              Snapshot Diagnostic (Temporary)
+            </p>
+            <div className="flex justify-between gap-3">
+              <span className="text-gray-500 font-bold text-[10px]">
+                snapshot.exists():
+              </span>
+              <span className="text-gray-200 font-mono">
+                {diagnostic?.snapshotExists === null || diagnostic?.snapshotExists === undefined
+                  ? 'N/A'
+                  : String(diagnostic.snapshotExists)}
+              </span>
+            </div>
+            <div className="flex justify-between gap-3">
+              <span className="text-gray-500 font-bold text-[10px]">
+                snapshot.ref.path:
+              </span>
+              <span className="text-gray-200 font-mono break-all text-right">
+                {diagnostic?.snapshotRefPath ?? 'N/A'}
+              </span>
+            </div>
+            <div className="flex justify-between gap-3">
+              <span className="text-gray-500 font-bold text-[10px]">
+                snapshot.metadata.fromCache:
+              </span>
+              <span className="text-gray-200 font-mono">
+                {diagnostic?.fromCache === null || diagnostic?.fromCache === undefined
+                  ? 'N/A'
+                  : String(diagnostic.fromCache)}
+              </span>
+            </div>
+            <div className="flex justify-between gap-3">
+              <span className="text-gray-500 font-bold text-[10px]">
+                snapshot.data() exists:
+              </span>
+              <span className="text-gray-200 font-mono">
+                {diagnostic?.hasData === null || diagnostic?.hasData === undefined
+                  ? 'N/A'
+                  : String(diagnostic.hasData)}
+              </span>
+            </div>
+            <div className="flex justify-between gap-3">
+              <span className="text-gray-500 font-bold text-[10px]">
+                typeof snapshot.data()?.role:
+              </span>
+              <span className="text-gray-200 font-mono">
+                {diagnostic?.roleType ?? 'N/A'}
+              </span>
+            </div>
+            <div className="flex justify-between gap-3">
+              <span className="text-gray-500 font-bold text-[10px]">
+                snapshot.data()?.role === &apos;admin&apos;:
+              </span>
+              <span className="text-gray-200 font-mono">
+                {diagnostic?.isRoleAdmin === null || diagnostic?.isRoleAdmin === undefined
+                  ? 'N/A'
+                  : String(diagnostic.isRoleAdmin)}
+              </span>
+            </div>
+            {diagnostic?.errorCode && (
+              <div className="flex justify-between gap-3 pt-2 border-t border-white/10">
+                <span className="text-red-400 font-bold text-[10px]">
+                  read error code:
+                </span>
+                <span className="text-red-300 font-mono">
+                  {diagnostic.errorCode}
+                </span>
+              </div>
+            )}
+          </div>
+          <div className="flex flex-col gap-3">
+            <button
+              type="button"
+              onClick={handleRetryVerification}
+              disabled={isRetrying}
+              className="w-full py-3.5 glass text-white font-black uppercase tracking-widest text-xs rounded-xl border border-white/10 hover:bg-white/5 transition-all disabled:opacity-50"
+            >
+              {isRetrying ? 'Checking...' : 'Retry Profile Check'}
+            </button>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              disabled={isSigningOut}
+              className="w-full py-3.5 bg-red-500/10 text-red-400 border border-red-500/20 font-black uppercase tracking-widest text-xs rounded-xl hover:bg-red-500/20 transition-all disabled:opacity-50"
+            >
+              {isSigningOut ? 'Signing Out...' : 'Sign Out'}
+            </button>
+          </div>
+        </div>
+      </PortalCardShell>
+    );
+  }
+
+  if (authStatus === 'authenticated' && profile) {
+    if (role === 'admin') {
+      return (
+        <AdminDashboard
+          profile={profile}
+          authEmail={user?.email ?? null}
+          onSignOut={handleSignOut}
+          isSigningOut={isSigningOut}
+        />
+      );
+    }
+
+    if (role === 'client') {
+      return (
+        <ClientDashboard
+          profile={profile}
+          authEmail={user?.email ?? null}
+          onSignOut={handleSignOut}
+          isSigningOut={isSigningOut}
+        />
+      );
+    }
+  }
+
+  return (
+    <PortalCardShell>
+      <BrandHeader
+        subtitle={
+          loginMode === 'signin' ? 'Client Portal Access' : 'Reset Password'
+        }
+      />
+
+      {formError && (
+        <div
+          role="alert"
+          className="mb-6 p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs leading-relaxed flex items-start gap-3"
+        >
+          <i className="fas fa-exclamation-circle text-red-400 mt-0.5 shrink-0"></i>
+          <span>{formError}</span>
+        </div>
+      )}
+
+      {resetSuccess && (
+        <div
+          role="status"
+          className="mb-6 p-4 rounded-xl bg-[#ab7e31]/10 border border-[#ab7e31]/30 text-[#e8c67e] text-xs leading-relaxed flex items-start gap-3"
+        >
+          <i className="fas fa-check-circle text-[#ab7e31] mt-0.5 shrink-0"></i>
+          <span>{resetSuccess}</span>
+        </div>
+      )}
+
+      {loginMode === 'signin' ? (
+        <form onSubmit={handleSignInSubmit} className="space-y-6" noValidate>
+          <div>
+            <label
+              htmlFor="portal-email"
+              className="block text-gray-400 text-xs font-bold uppercase tracking-widest mb-2"
+            >
+              Email Address
+            </label>
+            <input
+              id="portal-email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="name@company.com"
+              required
+              disabled={isSubmitting}
+              className="w-full bg-black border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-gray-700 focus:outline-none focus:border-[#ab7e31]/50 disabled:opacity-60"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="portal-password"
+              className="block text-gray-400 text-xs font-bold uppercase tracking-widest mb-2"
+            >
+              Password
+            </label>
+            <input
+              id="portal-password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter your password"
+              required
+              disabled={isSubmitting}
+              className="w-full bg-black border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-gray-700 focus:outline-none focus:border-[#ab7e31]/50 disabled:opacity-60"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="w-full bg-white text-black font-black uppercase tracking-widest py-4 rounded-xl hover:bg-[#ab7e31] transition-all shadow-lg disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-3"
+          >
+            {isSubmitting && (
+              <span className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin"></span>
+            )}
+            <span>{isSubmitting ? 'Signing In...' : 'Sign In'}</span>
+          </button>
+
+          <div className="text-center space-y-3">
+            <button
+              type="button"
+              onClick={() => switchMode('reset')}
+              className="text-xs text-gray-500 hover:text-[#ab7e31] underline transition-colors"
+            >
+              Forgot Password?
+            </button>
+            <p className="text-[11px] text-gray-600 font-light">
+              Invitation-only portal. Contact Black Star VA if you need access.
+            </p>
+          </div>
+        </form>
+      ) : (
+        <form
+          onSubmit={handlePasswordResetSubmit}
+          className="space-y-6"
+          noValidate
+        >
+          <p className="text-xs text-gray-400 font-light leading-relaxed text-center">
+            Enter your account email address and we&apos;ll send you a secure
+            password reset link.
+          </p>
+
+          <div>
+            <label
+              htmlFor="reset-email"
+              className="block text-gray-400 text-xs font-bold uppercase tracking-widest mb-2"
+            >
+              Email Address
+            </label>
+            <input
+              id="reset-email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="name@company.com"
+              required
+              disabled={isSubmitting}
+              className="w-full bg-black border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-gray-700 focus:outline-none focus:border-[#ab7e31]/50 disabled:opacity-60"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="w-full bg-[#ab7e31] text-black font-black uppercase tracking-widest py-4 rounded-xl hover:bg-white transition-all shadow-lg disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-3"
+          >
+            {isSubmitting && (
+              <span className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin"></span>
+            )}
+            <span>
+              {isSubmitting ? 'Sending Link...' : 'Send Reset Link'}
+            </span>
+          </button>
+
+          <div className="text-center">
+            <button
+              type="button"
+              onClick={() => switchMode('signin')}
+              className="text-xs text-gray-500 hover:text-[#ab7e31] underline transition-colors"
+            >
+              Back to Sign In
+            </button>
+          </div>
+        </form>
+      )}
+    </PortalCardShell>
   );
 };
 
