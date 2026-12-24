@@ -15,7 +15,7 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { doc, getDocFromServer } from 'firebase/firestore';
+import { collection, doc, getDocFromServer, getDocs } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
 import type { UserProfile, UserRole } from '../../types';
 
@@ -25,6 +25,7 @@ export type AuthStatus =
   | 'authenticated'
   | 'access_denied';
 
+// TEMPORARY DIAGNOSTIC — remove after resolving owner profile lookup issue.
 export interface ProfileDiagnostic {
   snapshotExists: boolean | null;
   snapshotRefPath: string | null;
@@ -33,6 +34,12 @@ export interface ProfileDiagnostic {
   roleType: string | null;
   isRoleAdmin: boolean | null;
   errorCode: string | null;
+  collectionQuerySucceeded: boolean | null;
+  collectionDocCount: number | null;
+  collectionExactUidMatch: boolean | null;
+  collectionMatchIsAdmin: boolean | null;
+  sameFirestoreInstance: boolean | null;
+  collectionErrorCode: string | null;
 }
 
 interface AuthContextValue {
@@ -137,6 +144,53 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
           ? (rawData as Record<string, unknown>).role
           : undefined;
 
+      // TEMPORARY DIAGNOSTIC — run users collection query only when direct lookup reports missing.
+      let collectionQuerySucceeded: boolean | null = null;
+      let collectionDocCount: number | null = null;
+      let collectionExactUidMatch: boolean | null = null;
+      let collectionMatchIsAdmin: boolean | null = null;
+      let sameFirestoreInstance: boolean | null = null;
+      let collectionErrorCode: string | null = null;
+
+      if (!exists) {
+        const usersCollectionRef = collection(db, 'users');
+        sameFirestoreInstance =
+          usersCollectionRef.firestore === profileRef.firestore &&
+          usersCollectionRef.firestore.app.name ===
+            profileRef.firestore.app.name &&
+          usersCollectionRef.firestore.app.options.projectId ===
+            profileRef.firestore.app.options.projectId;
+
+        try {
+          const querySnapshot = await getDocs(usersCollectionRef);
+          collectionQuerySucceeded = true;
+          collectionDocCount = querySnapshot.size;
+
+          const matchingDoc = querySnapshot.docs.find(
+            (docSnap) => docSnap.id === firebaseUser.uid
+          );
+          collectionExactUidMatch = Boolean(matchingDoc);
+
+          if (matchingDoc) {
+            const matchData = matchingDoc.data() as Record<string, unknown>;
+            collectionMatchIsAdmin = matchData.role === 'admin';
+          } else {
+            collectionMatchIsAdmin = false;
+          }
+        } catch (queryError) {
+          collectionQuerySucceeded = false;
+          collectionDocCount = null;
+          collectionExactUidMatch = null;
+          collectionMatchIsAdmin = null;
+          collectionErrorCode =
+            typeof queryError === 'object' &&
+            queryError !== null &&
+            'code' in queryError
+              ? String((queryError as { code?: unknown }).code)
+              : 'unknown';
+        }
+      }
+
       setDiagnostic({
         snapshotExists: exists,
         snapshotRefPath: redactSnapshotPath(snapshot.ref.path, firebaseUser.uid),
@@ -145,6 +199,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         roleType: typeof roleValue,
         isRoleAdmin: roleValue === 'admin',
         errorCode: null,
+        collectionQuerySucceeded,
+        collectionDocCount,
+        collectionExactUidMatch,
+        collectionMatchIsAdmin,
+        sameFirestoreInstance,
+        collectionErrorCode,
       });
 
       if (!exists) {
@@ -206,6 +266,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         roleType: null,
         isRoleAdmin: null,
         errorCode: code || 'unknown',
+        collectionQuerySucceeded: null,
+        collectionDocCount: null,
+        collectionExactUidMatch: null,
+        collectionMatchIsAdmin: null,
+        sameFirestoreInstance: null,
+        collectionErrorCode: null,
       });
 
       if (code === 'permission-denied') {

@@ -580,6 +580,77 @@ const ClientPortal: React.FC = () => {
                 </span>
               </div>
             )}
+            {/* TEMPORARY DIAGNOSTIC — remove after resolving owner profile lookup issue. */}
+            <div className="pt-3 mt-2 border-t border-[#ab7e31]/25 space-y-2">
+              <p className="text-[9px] font-black uppercase tracking-widest text-[#ab7e31]">
+                Users Collection Check (Temporary)
+              </p>
+              <div className="flex justify-between gap-3">
+                <span className="text-gray-500 font-bold text-[10px]">
+                  users query succeeded:
+                </span>
+                <span className="text-gray-200 font-mono">
+                  {diagnostic?.collectionQuerySucceeded === null ||
+                  diagnostic?.collectionQuerySucceeded === undefined
+                    ? 'N/A'
+                    : String(diagnostic.collectionQuerySucceeded)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-gray-500 font-bold text-[10px]">
+                  documents returned:
+                </span>
+                <span className="text-gray-200 font-mono">
+                  {diagnostic?.collectionDocCount === null ||
+                  diagnostic?.collectionDocCount === undefined
+                    ? 'N/A'
+                    : String(diagnostic.collectionDocCount)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-gray-500 font-bold text-[10px]">
+                  exact UID doc ID match:
+                </span>
+                <span className="text-gray-200 font-mono">
+                  {diagnostic?.collectionExactUidMatch === null ||
+                  diagnostic?.collectionExactUidMatch === undefined
+                    ? 'N/A'
+                    : String(diagnostic.collectionExactUidMatch)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-gray-500 font-bold text-[10px]">
+                  matching doc role === &apos;admin&apos;:
+                </span>
+                <span className="text-gray-200 font-mono">
+                  {diagnostic?.collectionMatchIsAdmin === null ||
+                  diagnostic?.collectionMatchIsAdmin === undefined
+                    ? 'N/A'
+                    : String(diagnostic.collectionMatchIsAdmin)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-gray-500 font-bold text-[10px]">
+                  same project &amp; db instance:
+                </span>
+                <span className="text-gray-200 font-mono">
+                  {diagnostic?.sameFirestoreInstance === null ||
+                  diagnostic?.sameFirestoreInstance === undefined
+                    ? 'N/A'
+                    : String(diagnostic.sameFirestoreInstance)}
+                </span>
+              </div>
+              {diagnostic?.collectionErrorCode && (
+                <div className="flex justify-between gap-3 pt-1">
+                  <span className="text-red-400 font-bold text-[10px]">
+                    query error code:
+                  </span>
+                  <span className="text-red-300 font-mono">
+                    {diagnostic.collectionErrorCode}
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
           <div className="flex flex-col gap-3">
             <button
